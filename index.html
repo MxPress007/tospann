@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tospann</title>
+<meta name="claude:search" content="Tospann er en treningsapp for to som trener sammen: løping, fjellturer og styrke hjemme uten utstyr. Den foreslår dagens økt, viser ukeplan og ukas balanse for begge, leder styrkeøkter med animerte figurer og nedtelling, og fører felles logg med høydemeter. Mobilapp i turkartstil med høydekurver. Treningsdagbok, hjemmetrening, parøkt.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* IDEA   et turkart i lomma: kartpapir med høydekurver, rød T-merking for det som skal gjøres
+   LAYOUT én mobilkolonne: dagens forslag øverst rett på kartet, så uka, så detaljene i kort
+   TYPE   Barlow Condensed som skiltskrift for titler og tall, Barlow for løpende tekst */
+:root{
+  --paper:#e9ede4; --card:#fafbf6; --ink:#14232a; --muted:#566568; --line:#c9d1c6; --contour:#c2a67f;
+  --red:#c9342a; --on-red:#ffffff; --run:#1c6c98; --hike:#3b7748; --mob:#a56c12; --other:#6b5b95;
+  --fig-far:#93a0a0; --shade:rgba(20,35,42,.5);
+  --display:"Barlow Condensed","Arial Narrow","Roboto Condensed",system-ui,sans-serif;
+  --body:"Barlow","Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0e181c; --card:#16242a; --ink:#e8eee6; --muted:#97a8a6; --line:#2b3d42; --contour:#2f4b49;
+    --red:#ff6b5d; --on-red:#1d0806; --run:#63b6e3; --hike:#72c58a; --mob:#e3ae52; --other:#b3a3e0;
+    --fig-far:#5a6d70; --shade:rgba(0,0,0,.6); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0e181c; --card:#16242a; --ink:#e8eee6; --muted:#97a8a6; --line:#2b3d42; --contour:#2f4b49;
+  --red:#ff6b5d; --on-red:#1d0806; --run:#63b6e3; --hike:#72c58a; --mob:#e3ae52; --other:#b3a3e0;
+  --fig-far:#5a6d70; --shade:rgba(0,0,0,.6); color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:400 16px/1.45 var(--body);-webkit-text-size-adjust:100%;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+h1,h2,h3,p,ul,ol{margin:0}
+ul,ol{padding:0;list-style:none}
+:focus-visible{outline:3px solid var(--run);outline-offset:2px;border-radius:6px}
+[hidden]{display:none!important}
+
+.app{position:relative;height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;background:var(--paper)}
+#topo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.top,main,.tabs{position:relative;z-index:1}
+
+/* topplinje */
+.top{display:flex;align-items:center;gap:10px;padding:12px 16px 8px}
+.mark{display:flex;align-items:center;font:700 26px/1 var(--display);letter-spacing:.06em;margin-right:auto}
+.mark svg{width:22px;height:26px;margin-right:1px}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:999px;padding:2px;background:var(--card)}
+.seg button{font:600 15px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;padding:8px 12px;border-radius:999px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.icon-btn{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;border:1.5px solid var(--line);background:var(--card)}
+.icon-btn svg,.tabs svg,.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+main{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 16px 28px;display:flex;flex-direction:column;gap:18px;-webkit-overflow-scrolling:touch}
+main>*{flex:none}
+
+/* fanelinje */
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-top:1.5px solid var(--ink);background:var(--card)}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px 10px;color:var(--muted);text-decoration:none;font:600 13px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;border-top:3px solid transparent;margin-top:-1.5px}
+.tabs a[aria-current="page"]{color:var(--ink);border-top-color:var(--red)}
+
+/* felles */
+.eyebrow{font:600 14px/1.2 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+h1{font:700 44px/.98 var(--display);letter-spacing:.005em;text-wrap:balance}
+h2{font:700 24px/1.05 var(--display);letter-spacing:.02em;text-wrap:balance}
+h3{font:600 17px/1.1 var(--display);letter-spacing:.06em;text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.num{font-family:var(--display);font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:10px 20px;border-radius:10px;background:var(--red);color:var(--on-red);font:700 19px/1.1 var(--display);letter-spacing:.06em;text-transform:uppercase;text-align:center}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+.btn.quiet{background:transparent;color:var(--ink);border:1.5px solid var(--line);font-weight:600}
+.btn.sm{min-height:40px;padding:6px 14px;font-size:16px}
+.btn:active{transform:translateY(1px)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row.fill>*{flex:1 1 0}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font:600 16px/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.chip[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.chip .ic{width:18px;height:18px}
+.tag{display:inline-flex;align-items:center;gap:5px;font:600 13px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--c,var(--muted))}
+.tag::before{content:"";width:9px;height:9px;border-radius:2px;background:currentColor}
+.who{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:999px;font:700 13px/1 var(--display);background:var(--ink);color:var(--paper)}
+.who.b{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+
+/* dagens forslag */
+.hero{display:flex;flex-direction:column;gap:10px;padding:14px 0 4px}
+.hero .why{max-width:34em;font-size:17px}
+.hero .how{border-left:3px solid var(--c,var(--red));padding-left:12px;color:var(--ink);font-size:15px;max-width:34em}
+.hero .btn{align-self:flex-start}
+.setup{text-align:left;gap:3px;border:1.5px dashed var(--ink);margin-top:6px;width:100%}
+.setup b{font:700 22px/1.1 var(--display);letter-spacing:.02em}
+
+/* uka */
+.week{display:grid;grid-template-columns:22px repeat(7,1fr);gap:4px;align-items:stretch}
+.week .lab{display:grid;grid-template-rows:38px 1fr 1fr;gap:4px;align-items:center;justify-items:start;padding-bottom:6px}
+.day{display:grid;grid-template-rows:38px 1fr 1fr;gap:4px;padding:0 0 6px;border-radius:9px;border:1px solid var(--line);background:var(--card);min-width:0;text-align:center}
+.day.is-today{border:1.5px solid var(--ink);box-shadow:0 3px 0 var(--red)}
+.day .hd{display:flex;flex-direction:column;justify-content:center;font:600 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
+.day .hd b{font:700 17px/1 var(--display);color:var(--ink);letter-spacing:0}
+.lane{display:flex;gap:3px;justify-content:center;align-items:center;flex-wrap:wrap;min-height:16px;padding:0 2px}
+.mk{width:11px;height:11px;border-radius:3px;background:var(--c)}
+.mk.plan{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c);opacity:.75}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px}
+.legend .plan::before{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+
+/* balanse */
+.bals{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:359px){.bals{grid-template-columns:1fr}}
+.bal{display:flex;flex-direction:column;gap:9px;min-width:0}
+.bal h3{display:flex;align-items:center;gap:6px}
+.meter{display:grid;grid-template-columns:1fr auto;gap:3px 8px;align-items:baseline;font-size:14px}
+.meter .mv{font:600 15px/1 var(--display);font-variant-numeric:tabular-nums}
+.meter .mb{grid-column:1/-1;height:8px;border-radius:4px;background:color-mix(in srgb,var(--c) 18%,transparent);overflow:hidden;display:flex;gap:2px}
+.meter .mb i{display:block;height:100%;background:var(--c);border-radius:4px}
+.meter .mb.pips{background:none}
+.meter .mb.pips i{flex:1;background:color-mix(in srgb,var(--c) 18%,transparent)}
+.meter .mb.pips i.on{background:var(--c)}
+.meter.ok .mv::after{content:" ✓"}
+
+/* fjellkonto */
+.peak{background:var(--ink);color:var(--paper);border:0}
+.peak .eyebrow{color:color-mix(in srgb,var(--paper) 65%,var(--ink))}
+.peak .big{font:700 52px/.9 var(--display);font-variant-numeric:tabular-nums}
+.peak .big small{font-size:22px;font-weight:600;letter-spacing:.06em;margin-left:4px}
+.ridge{width:100%;height:auto;display:block}
+.ridge .done{fill:var(--paper)}
+.ridge .todo{fill:none;stroke:var(--paper);stroke-width:1.5;opacity:.55}
+.ridge .part{fill:var(--paper);opacity:.55}
+.ridge text{font:600 11px var(--display);letter-spacing:.06em;fill:var(--paper)}
+
+/* programmer */
+.progs{display:flex;flex-direction:column;gap:10px}
+.prog{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px 10px 10px;width:100%}
+.prog .thumb{background:var(--paper);border-radius:9px;aspect-ratio:140/104;display:grid;place-items:center;overflow:hidden}
+.prog .meta{display:flex;flex-direction:column;gap:4px;min-width:0}
+.prog .meta p{font-size:14px;color:var(--muted)}
+.prog .line1{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.lib button{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 6px 9px;display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:center;font:600 15px/1.1 var(--display);letter-spacing:.02em;min-width:0}
+.lib .thumb{background:var(--paper);border-radius:8px;aspect-ratio:140/104;overflow:hidden}
+
+/* figur */
+.fig{width:100%;height:100%;display:block;overflow:visible}
+.fg{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:5.4}
+.fg-near{stroke:var(--ink)}
+.fg-far{stroke:var(--fig-far)}
+.fg-head{fill:var(--ink)}
+.fg-floor{stroke:var(--line);stroke-width:1.5;stroke-linecap:round}
+.fg-prop{fill:none;stroke:var(--muted);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.fg-pack{fill:var(--red);stroke:var(--card);stroke-width:1}
+.fg2 .fg-near{stroke:var(--run)} .fg2 .fg-head{fill:var(--run)}
+.fg2 .fg-far{stroke:color-mix(in srgb,var(--run) 45%,var(--paper))}
+
+/* logg */
+.chart{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;height:150px}
+.col{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:4px;height:100%;min-width:0}
+.col .val{font:600 13px/1 var(--display);text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.col .stack{display:flex;flex-direction:column-reverse;gap:2px;border-radius:5px;overflow:hidden;min-height:3px;background:var(--line)}
+.col .stack i{display:block;background:var(--c)}
+.col .wk{font:600 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;text-align:center;color:var(--muted);padding-top:2px;border-top:1.5px solid var(--ink)}
+.col.now .wk{color:var(--ink)}
+.totals{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.totals div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.totals b{font:700 26px/1 var(--display);font-variant-numeric:tabular-nums}
+.totals span{font:600 12px/1.1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.hist{display:flex;flex-direction:column;gap:8px}
+.wkhead{display:flex;justify-content:space-between;align-items:baseline;padding-top:6px}
+.entry{display:grid;grid-template-columns:4px 1fr auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 8px 10px 0;overflow:hidden}
+.entry .bar{align-self:stretch;background:var(--c);border-radius:0 3px 3px 0}
+.entry .body{min-width:0;display:flex;flex-direction:column;gap:3px}
+.entry .t{font:600 18px/1.1 var(--display);letter-spacing:.02em;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.entry .d{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.entry .x{width:36px;height:36px;border-radius:50%;color:var(--muted);display:grid;place-items:center}
+.empty{border:1.5px dashed var(--line);border-radius:12px;padding:18px;color:var(--muted);text-align:center}
+
+/* råd */
+.plan li{display:grid;grid-template-columns:44px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.plan li:first-child{border-top:0;padding-top:0}
+.plan .dn{font:700 17px/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.plan li.is-today .dn{color:var(--red)}
+.plan .pt{font:600 18px/1.15 var(--display);letter-spacing:.02em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rules{counter-reset:r;display:flex;flex-direction:column;gap:14px}
+.rules li{counter-increment:r;display:grid;grid-template-columns:34px 1fr;gap:10px}
+.rules li::before{content:counter(r);font:700 34px/.9 var(--display);color:var(--red)}
+.rules b{display:block;font:600 19px/1.15 var(--display);letter-spacing:.02em;margin-bottom:2px}
+.prose{max-width:36em}
+.gear{display:flex;flex-wrap:wrap;gap:8px}
+.gear span{border:1.5px solid var(--line);border-radius:999px;padding:5px 12px;font:600 15px/1.1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+
+/* ark */
+.scrim{position:absolute;inset:0;z-index:20;background:var(--shade);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-height:92%;overflow-y:auto;background:var(--paper);border-radius:18px 18px 0 0;border-top:1.5px solid var(--ink);padding:10px 16px 20px;display:flex;flex-direction:column;gap:16px;outline:0}
+.sheet .shd{display:flex;align-items:flex-start;gap:10px;position:sticky;top:-10px;background:var(--paper);padding:10px 0 8px;margin:-10px 0 -8px;z-index:2}
+.sheet .shd h2{font-size:30px;margin-right:auto;padding-top:4px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field>label,.field>.lbl{font:600 14px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.field input{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;font-size:17px}
+.field input:focus{border-color:var(--ink);outline:0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.err{color:var(--red);font-weight:600}
+.sticky{position:sticky;bottom:-20px;background:linear-gradient(transparent,var(--paper) 30%);padding:18px 0 20px;margin:-8px 0 -20px}
+.sticky .btn{width:100%}
+.exrow{display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+.exrow .thumb{background:var(--card);border:1px solid var(--line);border-radius:9px;aspect-ratio:140/104;overflow:hidden}
+.exrow h3{font-size:19px;text-transform:none;letter-spacing:.02em}
+.lvl{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:14px;margin-top:6px}
+.lvl .txt{min-width:0}
+.lvl .txt b{font:600 15px/1.1 var(--display);letter-spacing:.04em}
+.step{display:inline-flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.step button{width:36px;height:34px;font:700 20px/1 var(--display)}
+.step button+button{border-left:1.5px solid var(--line)}
+.step button:disabled{opacity:.3;cursor:default}
+.exbig{background:var(--card);border:1px solid var(--line);border-radius:14px;aspect-ratio:140/96;overflow:hidden;padding:6px}
+.lvls li{display:grid;grid-template-columns:30px 1fr auto;gap:8px;padding:9px 0;border-top:1px solid var(--line);align-items:baseline}
+.lvls li b{font:700 20px/1 var(--display);color:var(--red)}
+.cues li{padding-left:16px;position:relative}
+.cues li::before{content:"";position:absolute;left:0;top:.62em;width:8px;height:2px;background:var(--red)}
+
+/* øktspiller */
+.player{position:absolute;inset:0;z-index:30;background:var(--paper);display:flex;flex-direction:column}
+.player .ph{display:flex;align-items:center;gap:12px;padding:12px 16px}
+.pbar{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--red);transition:width .3s}
+.pstage{flex:1 1 0;min-height:120px;margin:0 16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;display:grid;place-items:center;overflow:hidden}
+.pstage .fig{max-height:100%}
+.pinfo{padding:14px 16px 6px;display:flex;flex-direction:column;gap:8px}
+.pinfo h2{font-size:38px;line-height:.98}
+.plv{display:flex;flex-direction:column;gap:6px}
+.pf{padding:8px 16px 18px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.ptime{font:700 64px/.9 var(--display);font-variant-numeric:tabular-nums;min-width:2.3ch}
+.ptime.rep{font-size:30px;line-height:1.05;min-width:0;max-width:150px}
+.pbtns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.player.rest .pstage{background:transparent;border-style:dashed}
+.player.rest .ptime{color:var(--run)}
+.pconfirm{position:absolute;left:16px;right:16px;top:64px;z-index:3;background:var(--ink);color:var(--paper);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.pconfirm .btn.ghost{color:var(--paper);border-color:var(--paper)}
+.pdone{flex:1;overflow-y:auto;padding:8px 16px 24px;display:flex;flex-direction:column;gap:18px}
+.pdone h2{font-size:48px;line-height:.95}
+
+.toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:40;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-weight:500;max-width:calc(100% - 32px);text-align:center}
+.sync{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.sync::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--mob);flex:none}
+.sync.shared::before{background:var(--hike)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <canvas id="topo" aria-hidden="true"></canvas>
+  <header class="top">
+    <div class="mark" aria-label="Tospann">
+      <svg viewBox="0 0 22 26" aria-hidden="true"><path d="M3 5.5c5-1.2 11-1.3 16-.2M11 5.5c-.4 6 .1 11.5 .3 17" fill="none" stroke="var(--red)" stroke-width="5" stroke-linecap="round"/></svg><span aria-hidden="true">OSPANN</span>
+    </div>
+    <div class="seg" id="meSeg" role="group" aria-label="Hvem bruker appen nå"></div>
+    <button class="icon-btn" data-act="settings" aria-label="Innstillinger">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.600v2.6M2.8 12h2.600M18.6 12h2.600M5.5 5.500l1.8 1.800M16.7 16.700l1.8 1.800M5.5 18.500l1.8-1.800M16.7 7.300l1.8-1.8"/></svg>
+    </button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <nav class="tabs" aria-label="Hovedmeny">
+    <a href="#uka" data-tab="uka"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM4 11h16M8 4v4M16 4v4"/></svg>Uka</a>
+    <a href="#styrke" data-tab="styrke"><svg viewBox="0 0 24 24"><path d="M9 8.500a3 3 0 1 1 6 0M7.5 8.500h9l1.7 5.500a6.3 6.3 0 0 1-12.4 0z"/></svg>Styrke</a>
+    <a href="#logg" data-tab="logg"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Logg</a>
+    <a href="#oppskrift" data-tab="oppskrift"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.500l-2 5-5 2 2-5z"/></svg>Råd</a>
+  </nav>
+  <div id="sheetHost"></div>
+  <div id="playerHost"></div>
+  <div id="toastHost" aria-live="polite"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- små hjelpere ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
+const monday = d => addDays(d, -((d.getDay() + 6) % 7));
+const weekNo = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - dn + 3); const f = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - f) / 864e5 - 3 + ((f.getUTCDay() + 6) % 7)) / 7); };
+const DN = ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn'];
+const DNL = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'];
+const MN = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+const nf = (n, d = 0) => Number(n).toLocaleString('nb-NO', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const fmtMin = m => m < 60 ? `${m} min` : (m % 60 ? `${Math.floor(m / 60)} t ${m % 60} min` : `${m / 60} t`);
+const fmtDate = s => { const d = parseD(s); return `${DNL[(d.getDay() + 6) % 7]} ${d.getDate()}. ${MN[d.getMonth()]}`; };
+const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.').replace(/\s/g, '')); return isFinite(n) && n > 0 ? n : 0; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('tospann.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('tospann.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- innhold: økttyper, øvelser, programmer ---------- */
+const IC = {
+  run: '<circle cx="15" cy="4.5" r="2"/><path d="M5.5 21l4.5-5-2-5 5-3 3 4 4 1M13 8l-1 6 4 3v4"/>',
+  hike: '<path d="M2.5 19.500l6.5-11 4 6 2.5-3.5 6 8.500z"/>',
+  strength: '<path d="M9 8.500a3 3 0 1 1 6 0M7.5 8.500h9l1.7 5.500a6.3 6.3 0 0 1-12.4 0z"/>',
+  mob: '<path d="M3 15c4-9 6 6 9-1s5 5 9-3"/>',
+  other: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/>'
+};
+const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
+const TYPES = {
+  run: { n: 'Løp', c: 'var(--run)' },
+  hike: { n: 'Fjelltur', c: 'var(--hike)' },
+  strength: { n: 'Styrke', c: 'var(--red)' },
+  mob: { n: 'Bevegelighet', c: 'var(--mob)' },
+  other: { n: 'Annet', c: 'var(--other)' }
+};
+const GOAL = { kond: 150, str: 2, mob: 2 };
+
+/* Nivå: [beskrivelse, dose]. Tall = sekunder, tekst = repetisjoner. */
+const EX = {
+  kneboy: { n: 'Knebøy', m: 'Lår og sete', def: 1, lv: [['Sett deg lett ned på en stol og reis deg', '10–12 rep'], ['Med sekk foran brystet', '10–12 rep'], ['Bulgarsk utfall, bakre fot på stol', '8 per side']], cues: ['Knærne peker samme vei som tærne.', 'Tre sekunder ned, ett sekund opp.'] },
+  utfall: { n: 'Utfall bakover', m: 'Lår, sete og balanse', def: 1, lv: [['Støtt deg til en stol', '8 per side'], ['Uten støtte', '10 per side'], ['Med sekk på ryggen', '10 per side']], cues: ['Ta et langt steg bak og senk bakre kne mot gulvet.', 'Skyv fra med hele den fremre foten.'] },
+  stepup: { n: 'Oppsteg', m: 'Lår og sete, ett bein', def: 1, lv: [['På nederste trappetrinn', '10 per side'], ['På en stødig stol', '10 per side'], ['På stol med sekk på ryggen', '10 per side']], cues: ['La beinet på stolen gjøre jobben. Ikke spark fra med det andre.', 'Stå helt opp, og senk deg rolig ned.'] },
+  nedtrinn: { n: 'Bremsetrinn', m: 'Knekontroll for nedoverbakker', anim: 'stepup', slow: 1.7, def: 0, lv: [['Fra nederste trappetrinn', '8 per side'], ['Fra en stødig stol', '8 per side'], ['Fra stol med sekk på ryggen', '8 per side']], cues: ['Stå oppe på ett bein. Senk den andre hælen mot gulvet på fire sekunder.', 'Kneet skal peke rett fram hele veien ned.'] },
+  hofteloft: { n: 'Hofteløft', m: 'Sete og bakside lår', def: 0, lv: [['Begge bein i gulvet', '12 rep'], ['Ett bein om gangen', '8 per side'], ['Ett bein med sekk på hofta', '8 per side']], cues: ['Press hælene i gulvet og løft til kroppen er en rett linje.', 'Hold ett sekund på toppen.'] },
+  hengsle: { n: 'Ettbeins markløft', m: 'Bakside lår, sete og balanse', def: 0, lv: [['Bakre tå i gulvet som støtte', '8 per side'], ['Bakre bein fritt i lufta', '8 per side'], ['Med sekk i hendene', '8 per side']], cues: ['Brett i hofta med rett rygg, som om du lukker en dør med rumpa.', 'Hofta peker ned mot gulvet, ikke ut til siden.'] },
+  armhev: { n: 'Armhevinger', m: 'Bryst, skuldre og armer', def: 0, lv: [['Hendene på en stol eller benk', '8–12 rep'], ['På gulvet', '8–12 rep'], ['Føttene på stol, eller sekk på ryggen', '6–10 rep']], cues: ['Kroppen er en planke fra hæl til hode.', 'Albuene peker skrått bakover, ikke rett ut.'] },
+  roing: { n: 'Roing med sekk', m: 'Øvre rygg og armer', def: 0, lv: [['Lett sekk, begge hender', '12 rep'], ['Tung sekk, én arm, støtt deg på en stol', '10 per side'], ['Tung sekk, to sekunder pause på toppen', '10 per side']], cues: ['Bøy deg fram med rett rygg og myke knær.', 'Dra albuen bakover mot hofta og klem skulderbladene sammen.'] },
+  press: { n: 'Skulderpress med sekk', m: 'Skuldre og armer', def: 0, lv: [['Lett sekk', '10 rep'], ['Tung sekk', '8–10 rep'], ['Pike-armhevinger med rumpa høyt', '6–8 rep']], cues: ['Stram magen så ryggen ikke svaier.', 'Press rett opp til armene er strake.'] },
+  planke: { n: 'Planke', m: 'Mage og kjerne', def: 1, lv: [['På knærne', 30], ['På tærne', 40], ['Løft én fot om gangen', 40]], cues: ['Rett linje fra hæl til hode. Ikke la hofta synke.', 'Pust rolig.'] },
+  dodbille: { n: 'Død bille', m: 'Dyp mage og korsrygg', def: 1, lv: [['Bare beina, ett om gangen', '8 per side'], ['Motsatt arm og bein', '8 per side'], ['Hold sekken over brystet', '10 per side']], cues: ['Press korsryggen ned i gulvet hele tida.', 'Strekk rolig ut, og hent rolig inn.'] },
+  fuglehund: { n: 'Fuglehund', m: 'Rygg, sete og balanse', def: 1, lv: [['Bare ett bein bakover', '8 per side'], ['Motsatt arm og bein, to sekunder pause', '8 per side'], ['Albue til kne mellom hver', '10 per side']], cues: ['Strekk deg lang, ikke høy.', 'Hofta skal ligge stille. Tenk at du har et glass vann på korsryggen.'] },
+  taahev: { n: 'Tåhev', m: 'Legger og akilles', def: 0, lv: [['Begge bein på gulvet', '15 rep'], ['Ett bein på et trappetrinn', '10 per side'], ['Ett bein med sekk på ryggen', '10 per side']], cues: ['Helt opp på tå, hold ett sekund.', 'Senk hælen rolig på tre sekunder.'] },
+  veggsitt: { n: 'Veggsitt', m: 'Lår, statisk', def: 1, lv: [['Litt høyere enn 90 grader', 30], ['90 grader i knærne', 45], ['Med sekk på lårene', 60]], cues: ['Ryggen flatt mot veggen, knærne rett over anklene.', 'Slipp skuldrene ned og pust.'] },
+  pogo: { n: 'Småhopp', m: 'Spenst, sener og skjelett', def: 0, lv: [['Raske tåhev uten å forlate gulvet', 20], ['Små, lette hopp på stedet', 20], ['Hopp på ett bein, bytt halvveis', 20]], cues: ['Stive ankler og kort tid i bakken, som et hoppetau uten tau.', 'Land lydløst.'] },
+  klatrer: { n: 'Fjellklatrer', m: 'Kjerne og puls', def: 1, lv: [['Hendene på en stol, rolig tempo', 20], ['På gulvet, jevnt tempo', 30], ['På gulvet, så fort du klarer med rolig hofte', 40]], cues: ['Skuldrene rett over hendene.', 'Dra kneet mot brystet uten at rumpa spretter opp.'] },
+  baering: { n: 'Sekkemarsj', m: 'Hofter, kjerne og puls', def: 1, lv: [['Uten sekk, høye kneløft', 40], ['Med sekk på ryggen', 40], ['Tung sekk og høye kneløft', 50]], cues: ['Stå høyt og løft kneet til hoftehøyde.', 'Marsjer på stedet i jevnt tempo.'] },
+  rygghev: { n: 'Rygghev på gulvet', m: 'Rygg og sete', def: 1, lv: [['Løft bare overkroppen', '10 rep'], ['Løft armer og bein samtidig', '10 rep'], ['Hold tre sekunder på toppen', '10 rep']], cues: ['Se ned i gulvet så nakken er lang.', 'Løft rolig, uten rykk.'] },
+  hundplanke: { n: 'Hund til planke', m: 'Skuldre, legger og bakside', def: 1, lv: [['Bøy knærne lett i hunden', '6 rep'], ['Strake bein, hælene mot gulvet', '8 rep'], ['Legg til en armheving i planken', '8 rep']], cues: ['Skyv rumpa høyt opp og bak.', 'Rull rolig fram til skuldrene er over hendene.'] },
+  verdens: { n: 'Utfall med rotasjon', m: 'Hofter og brystrygg', def: 1, lv: [['Bakre kne i gulvet', '4 per side'], ['Bakre kne løftet', '5 per side'], ['Hold tre sekunder på toppen', '5 per side']], cues: ['Stort utfall med begge hendene i gulvet.', 'Strekk armen på samme side som det fremre beinet mot taket, og følg hånda med blikket.'] },
+  dypsitt: { n: 'Dyp knebøy-hvile', m: 'Ankler, hofter og korsrygg', def: 1, lv: [['Hold i en dørkarm', 30], ['Fritt, hælene i gulvet', 40], ['Press knærne ut med albuene', 50]], cues: ['Synk så dypt du kommer med hælene nede.', 'Bryst fram, pust rolig.'] },
+  hofteboy: { n: 'Hoftestrekk på kne', m: 'Hofteleddsbøyer', side: 1, def: 1, lv: [['Hendene på hofta', 30], ['Én arm mot taket', 40], ['Len deg litt til siden', 40]], cues: ['Knip setet på siden med kneet i gulvet og skyv hofta fram.', 'Du skal kjenne det øverst foran i låret.'] },
+  ryggkneboy: { n: 'Rygg mot rygg-knebøy', m: 'Lår og samarbeid', pair: 1, def: 1, lv: [['Halvveis ned', '8 rep'], ['Ned til 90 grader', '10 rep'], ['Tre sekunder pause i bunnen', '10 rep']], cues: ['Len dere mot hverandre og gå et skritt fram med føttene.', 'Ned og opp samtidig. Den som slipper presset, velter begge.'] },
+  hifive: { n: 'Planke med high five', m: 'Kjerne og skuldre', pair: 1, def: 1, lv: [['På knærne', 30], ['På tærne', 40], ['På tærne, så sakte dere klarer', 50]], cues: ['Ligg med hodene mot hverandre i høy planke.', 'Klapp motsatt hånd annenhver gang. Hofta ligger stille.'] },
+  veggduell: { n: 'Veggsitt-duell', m: 'Lår og vilje', anim: 'veggsitt', pair: 1, def: 1, lv: [['Litt høyere enn 90 grader', 40], ['90 grader i knærne', 60], ['Med sekk på lårene', 75]], cues: ['Sitt ved siden av hverandre mot veggen.', 'Den som reiser seg først, tar oppvasken.'] }
+};
+const PROGS = [
+  { id: 'heleA', n: 'Hele kroppen A', type: 'strength', min: 25, focus: 'Bein, press, rygg og kjerne', rounds: 3, rest: 40, warm: ['hundplanke', 'verdens', 'dypsitt'], items: ['kneboy', 'armhev', 'hofteloft', 'roing', 'planke'] },
+  { id: 'heleB', n: 'Hele kroppen B', type: 'strength', min: 25, focus: 'Ett bein om gangen, skuldre og rygg', rounds: 3, rest: 40, warm: ['hundplanke', 'verdens', 'dypsitt'], items: ['stepup', 'press', 'hengsle', 'rygghev', 'dodbille'] },
+  { id: 'lopesterk', n: 'Løpesterk', type: 'strength', min: 20, focus: 'Legger, hofter og spenst for løpesteget', rounds: 3, rest: 30, warm: ['hundplanke', 'verdens'], items: ['utfall', 'taahev', 'hofteloft', 'pogo', 'fuglehund'] },
+  { id: 'fjellbein', n: 'Fjellbein', type: 'strength', min: 25, focus: 'Kraft oppover med sekk, kontroll nedover', rounds: 3, rest: 40, warm: ['hundplanke', 'dypsitt'], items: ['stepup', 'nedtrinn', 'baering', 'taahev', 'veggsitt'] },
+  { id: 'par', n: 'Parøkta', type: 'strength', min: 18, focus: 'Fire øvelser dere bare får til sammen', rounds: 3, rest: 35, pair: 1, warm: ['hundplanke', 'dypsitt'], items: ['ryggkneboy', 'hifive', 'veggduell', 'klatrer'] },
+  { id: 'kjerne', n: 'Kjerne og rygg', type: 'strength', min: 12, focus: 'Kort økt som tåler å gjøres etter en løpetur', rounds: 2, rest: 25, warm: [], items: ['planke', 'dodbille', 'fuglehund', 'rygghev'] },
+  { id: 'mob', n: 'Myk og ledig', type: 'mob', min: 12, focus: 'Bevegelighet for hofter, legger og rygg', rounds: 2, rest: 10, warm: [], items: ['hundplanke', 'verdens', 'hofteboy', 'dypsitt', 'fuglehund'] }
+];
+const PROG = Object.fromEntries(PROGS.map(p => [p.id, p]));
+const RUNS = {
+  rolig: { t: 'Rolig løpetur', how: '30 til 50 minutter i pratetempo. Dere skal kunne snakke i hele setninger hele veien.' },
+  fart: { t: 'Løp med fart', how: 'Ti minutter rolig oppvarming. Fire drag på fire minutter der du puster tungt, med tre minutter rolig jogg mellom. Jogg ned til slutt. Bakkedrag på 45 sekunder, åtte ganger, er et like godt valg.' }
+};
+const TEMPLATE = [
+  { type: 'strength', t: 'Styrke hjemme', d: 'Hele kroppen A, 25 min', prog: 'heleA' },
+  { type: 'run', t: 'Løp med fart', d: 'Intervaller 4 × 4 min, eller bakkedrag', run: 'fart' },
+  { type: 'mob', t: 'Myk dag', d: 'Myk og ledig, 12 min. Gjerne en gåtur i tillegg.', prog: 'mob' },
+  { type: 'strength', t: 'Styrke hjemme', d: 'Hele kroppen B eller Fjellbein, 25 min', prog: 'heleB' },
+  { type: 'run', t: 'Rolig løpetur', d: '30 til 45 min i pratetempo', run: 'rolig' },
+  { type: 'hike', t: 'Fjelltur', d: 'Lang og rolig. Ukas høydepunkt.' },
+  { type: 'mob', t: 'Hvile eller myk økt', d: 'Parøkta i rolig tempo, eller Myk og ledig', prog: 'mob' }
+];
+const PEAKS = [['Preikestolen', 604], ['Gaustatoppen', 1883], ['Galdhøpiggen', 2469], ['Mont Blanc', 4806], ['Kilimanjaro', 5895], ['Aconcagua', 6961], ['Mount Everest', 8849]];
+
+/* ---------- tilstand og lagring ---------- */
+const defPerson = k => ({ name: k === 'a' ? 'Meg' : 'Samboer', age: k === 'a' ? 40 : 50, levels: {} });
+const normP = (d, k) => {
+  const p = defPerson(k); if (!d || typeof d !== 'object') return p;
+  if (typeof d.name === 'string' && d.name.trim()) p.name = d.name.trim().slice(0, 20);
+  if (Number.isFinite(d.age) && d.age >= 15 && d.age <= 100) p.age = Math.round(d.age);
+  if (d.levels && typeof d.levels === 'object') for (const id in EX) { const v = d.levels[id]; if (v === 0 || v === 1 || v === 2) p.levels[id] = v; }
+  return p;
+};
+const normE = d => {
+  if (!d || typeof d !== 'object' || !TYPES[d.type] || !/^\d{4}-\d{2}-\d{2}$/.test(d.date || '') || !/^[\w.~:@+-]{1,60}$/.test(d.id || '')) return null;
+  const who = Array.isArray(d.who) ? ['a', 'b'].filter(k => d.who.includes(k)) : [];
+  if (!who.length) return null;
+  const e = { id: d.id, date: d.date, type: d.type, who, min: Math.min(Math.round(num(d.min)), 1440), ts: Number(d.ts) || 0 };
+  if (num(d.km)) e.km = Math.min(num(d.km), 500);
+  if (num(d.hm)) e.hm = Math.min(Math.round(num(d.hm)), 9000);
+  if (typeof d.title === 'string' && d.title.trim()) e.title = d.title.trim().slice(0, 60);
+  if (typeof d.prog === 'string' && PROG[d.prog]) e.prog = d.prog;
+  if (d.feel && typeof d.feel === 'object') { e.feel = {}; for (const k of who) if (['lett', 'passe', 'hard'].includes(d.feel[k])) e.feel[k] = d.feel[k]; }
+  return e;
+};
+const loadLog = () => { const m = {}, raw = LS.get('log', {}); for (const id in raw) { const e = normE(raw[id]); if (e) m[e.id] = e; } return m; };
+const lp = LS.get('people', {});
+const st = {
+  me: LS.get('me', 'a') === 'b' ? 'b' : 'a',
+  people: { a: normP(lp.a, 'a'), b: normP(lp.b, 'b') },
+  log: loadLog(),
+  pending: LS.get('pending', []), pendingDel: LS.get('pendingDel', []), dirty: LS.get('dirty', {}),
+  sound: LS.get('sound', true), sync: 'loading', db: null, peopleLoaded: false, confirmDel: null
+};
+const other = k => k === 'a' ? 'b' : 'a';
+const initial = k => (st.people[k].name.trim()[0] || '?').toUpperCase();
+const whoBadge = k => `<span class="who ${k}" title="${esc(st.people[k].name)}">${esc(initial(k))}</span>`;
+const entries = p => Object.values(st.log).filter(e => e.who.includes(p));
+const lvl = (p, id) => { const v = st.people[p].levels[id]; return v == null ? EX[id].def : v; };
+const dose = d => typeof d === 'number' ? `${d} s` : d;
+
+const queues = {};
+const queue = (path, fn) => { queues[path] = (queues[path] || Promise.resolve()).then(fn).catch(() => { toast('Fikk ikke lagret til felles lagring. Det ligger trygt på denne enheten.'); }); };
+const inflight = new Set();
+function flushPending() {
+  if (!st.db) return;
+  for (const id of [...st.pending]) {
+    if (inflight.has(id)) continue;
+    const e = st.log[id];
+    if (!e) { st.pending = st.pending.filter(x => x !== id); continue; }
+    inflight.add(id);
+    const body = JSON.parse(JSON.stringify(e)); delete body.id;
+    queue('log/' + id, () => st.db.doc('log/' + id).set(body).then(() => {
+      st.pending = st.pending.filter(x => x !== id); LS.set('pending', st.pending);
+    }).finally(() => inflight.delete(id)));
+  }
+  for (const id of [...st.pendingDel]) {
+    if (inflight.has('d' + id)) continue;
+    inflight.add('d' + id);
+    queue('log/' + id, () => st.db.doc('log/' + id).delete().then(() => {
+      st.pendingDel = st.pendingDel.filter(x => x !== id); LS.set('pendingDel', st.pendingDel);
+    }).finally(() => inflight.delete('d' + id)));
+  }
+}
+function addEntry(e) {
+  e.id = uid(); e.ts = Date.now();
+  const n = normE(e); if (!n) return;
+  st.log[n.id] = n; st.pending.push(n.id);
+  LS.set('log', st.log); LS.set('pending', st.pending);
+  flushPending(); render();
+}
+function delEntry(id) {
+  delete st.log[id];
+  if (st.pending.includes(id)) st.pending = st.pending.filter(x => x !== id);
+  else st.pendingDel.push(id);
+  LS.set('log', st.log); LS.set('pending', st.pending); LS.set('pendingDel', st.pendingDel);
+  flushPending(); render();
+}
+const pushTimers = {};
+function savePerson(k) {
+  st.dirty[k] = true; LS.set('dirty', st.dirty); LS.set('people', st.people);
+  if (!st.db || !st.peopleLoaded) return;
+  clearTimeout(pushTimers[k]);
+  pushTimers[k] = setTimeout(() => {
+    const body = JSON.parse(JSON.stringify(st.people[k]));
+    queue('people/' + k, () => st.db.doc('people/' + k).set(body).then(() => { st.dirty[k] = false; LS.set('dirty', st.dirty); }));
+  }, 700);
+}
+function setSync(s) { st.sync = s; const el = $('#syncNote'); if (el) el.outerHTML = syncNote(); }
+const syncNote = () => {
+  const t = { loading: 'Kobler til felles lagring …', shared: 'Felles lagring er på. Alle som har fått appen delt med seg, ser samme logg.', local: 'Lagres bare på denne enheten akkurat nå.', stale: 'Får ikke kontakt med felles lagring. Viser det som ligger på denne enheten.' }[st.sync];
+  return `<p class="sync ${st.sync}" id="syncNote">${t}</p>`;
+};
+async function initSync() {
+  const use = window.claude && window.claude.use;
+  if (!use) return setSync('local');
+  setTimeout(() => { if (st.sync === 'loading' && !st.db) setSync('local'); }, 10000);
+  let db = null;
+  try { db = await use('db'); } catch (e) {}
+  if (!db) return setSync('local');
+  st.db = db;
+  const timer = setTimeout(() => { if (st.sync === 'loading') setSync('stale'); }, 10000);
+  flushPending();
+  db.collection('log').onSnapshot(snap => {
+    if (snap.metadata.fromCache && !snap.docs.length) return;
+    const m = {};
+    for (const d of snap.docs) { const e = normE({ ...d.data(), id: d.id }); if (e) m[e.id] = e; }
+    for (const id of st.pending) if (st.log[id] && !m[id]) m[id] = st.log[id];
+    for (const id of st.pendingDel) delete m[id];
+    st.log = m; LS.set('log', m);
+    if (!snap.metadata.fromCache) { clearTimeout(timer); setSync('shared'); }
+    render();
+  }, () => { clearTimeout(timer); st.db = null; setSync('local'); });
+  db.collection('people').onSnapshot(snap => {
+    for (const d of snap.docs) if ((d.id === 'a' || d.id === 'b') && !st.dirty[d.id]) st.people[d.id] = normP(d.data(), d.id);
+    LS.set('people', st.people);
+    if (!snap.metadata.fromCache && !st.peopleLoaded) { st.peopleLoaded = true; for (const k of ['a', 'b']) if (st.dirty[k]) savePerson(k); }
+    render();
+  }, () => {});
+}
+
+/* ---------- figurer: strekfigur med invers kinematikk ---------- */
+const BODY = { th: 20, sh: 20, to: 25, ua: 13, fa: 12.5, hd: 8, hr: 6 };
+const ST = { hip: [70, 48], lean: 0, ht: 0, f1: [68, 88], f2: [73, 88], w1: [72, 48.5], w2: [69, 48.5], t1: [6, 0], t2: [6, 0] };
+const P = o => ({ ...ST, ...o });
+const PU = { hip: [68.9, 71.2], lean: 70.9, ht: -22, f1: [32, 84], f2: [34, 84], t1: [1, 4.5], t2: [1, 4.5], w1: [86, 88], w2: [88, 88] };
+const ANIMS = {
+  kneboy: { a: P({ w1: [79, 36], w2: [77, 36] }), b: P({ hip: [58, 66], lean: 30, w1: [79, 52], w2: [77, 52] }), chair: 1, pack: 'hold', dur: 3.2 },
+  utfall: { a: P({ hip: [75, 48], f1: [78, 88], f2: [72, 88], w1: [77, 48.5], w2: [74, 48.5] }), b: P({ hip: [68, 64], lean: 4, f1: [78, 88], f2: [46, 85], t2: [3, 3.5], w1: [71, 64], w2: [68, 64] }), dur: 3.2 },
+  stepup: { a: P({ hip: [72, 49], lean: 14, f1: [88, 72.5], f2: [66, 88], w1: [80, 50], w2: [70, 54] }), b: P({ hip: [89, 32.5], f1: [88, 72.5], f2: [93, 72.5], w1: [91, 33], w2: [88, 33] }), box: 1, thumb: 0, dur: 3.2 },
+  hofteloft: { a: P({ hip: [70, 84], lean: -90, f1: [90, 88], f2: [93, 88], w1: [72, 87], w2: [71, 87] }), b: P({ hip: [68, 70], lean: -119.5, ht: 28, f1: [90, 88], f2: [93, 88], w1: [72, 87], w2: [71, 87] }), dur: 3 },
+  hengsle: { a: P({}), b: P({ hip: [66, 50], lean: 78, ht: -30, f1: [67, 88], f2: [30, 52], t2: [2, 6], w1: [91, 69], w2: [89, 69] }), dur: 3.6 },
+  armhev: { a: P(PU), b: P({ ...PU, hip: [70.9, 81.6], lean: 86.4 }), dur: 2.8 },
+  roing: { a: P({ hip: [62, 52], lean: 62, ht: -25, f1: [62, 88], f2: [68, 88], w1: [85, 65], w2: [83, 65] }), b: P({ hip: [62, 52], lean: 62, ht: -25, f1: [62, 88], f2: [68, 88], w1: [74, 49], w2: [72, 49] }), pack: 'hang', dur: 2.6 },
+  press: { a: P({ w1: [77, 24], w2: [75, 24] }), b: P({ w1: [72, -1.5], w2: [70, -1.5] }), pack: 'hold', dur: 2.6 },
+  planke: { a: P({ hip: [68.2, 79.1], lean: 82.9, ht: -18, f1: [29, 84], f2: [31, 84], t1: [1, 4.5], t2: [1, 4.5], w1: [105, 87.5], w2: [103, 87.5] }), b: P({ hip: [68.2, 78], lean: 82.9, ht: -18, f1: [29, 84], f2: [31, 84], t1: [1, 4.5], t2: [1, 4.5], w1: [105, 87.5], w2: [103, 87.5] }), mode: 'alt', dur: 4 },
+  dodbille: { a: P({ hip: [70, 84], lean: -90, f1: [90, 64], f2: [90, 64], t1: [0, -6], t2: [0, -6], w1: [45, 59], w2: [45, 59] }), b: P({ hip: [70, 84], lean: -90, f1: [108, 78], f2: [90, 64], t1: [2, -6], t2: [0, -6], w1: [45, 59], w2: [20, 80] }), dur: 3 },
+  fuglehund: { a: P({ hip: [66, 63], lean: 90, ht: -30, f1: [46, 86], f2: [47, 86], t1: [-5, 2], t2: [-5, 2], w1: [91, 88], w2: [93, 88] }), b: P({ hip: [66, 63], lean: 90, ht: -30, f1: [27, 63], f2: [47, 86], t1: [-2, 6], t2: [-5, 2], w1: [91, 88], w2: [116, 61] }), dur: 3.4 },
+  taahev: { a: P({}), b: P({ hip: [70, 43], f1: [68, 83], f2: [73, 83], t1: [6, 5], t2: [6, 5], w1: [72, 43.5], w2: [69, 43.5] }), dur: 2 },
+  veggsitt: { a: P({ hip: [49, 68], f1: [69, 88], f2: [72, 88], w1: [61, 65], w2: [59, 65] }), b: P({ hip: [49, 68.9], f1: [69, 88], f2: [72, 88], w1: [61, 65.6], w2: [59, 65.6] }), wall: 1, mode: 'alt', dur: 3 },
+  pogo: { a: P({ hip: [70, 52], lean: 6, w1: [77, 54], w2: [66, 56] }), b: P({ hip: [70, 40], f1: [68, 80], f2: [73, 80], t1: [4, 5], t2: [4, 5], w1: [75, 42], w2: [68, 44] }), mode: 'alt', thumb: 0, dur: .7 },
+  klatrer: { a: P({ ...PU, f1: [66, 84], f2: [32, 84] }), b: P({ ...PU, f1: [32, 84], f2: [66, 84] }), mode: 'alt', dur: .9 },
+  baering: { a: P({ f1: [80, 70], w1: [64, 50], w2: [80, 40] }), b: P({ f2: [80, 70], w1: [80, 40], w2: [64, 50] }), pack: 'back', mode: 'alt', dur: 1.3 },
+  rygghev: { a: P({ hip: [66, 85], lean: 90, ht: -10, f1: [25.5, 86], f2: [25.5, 86], t1: [-5, 1], t2: [-5, 1], w1: [116, 86], w2: [116, 86] }), b: P({ hip: [66, 85], lean: 76, ht: -18, f1: [28, 79], f2: [28, 79], t1: [-5, 0], t2: [-5, 0], w1: [114, 71], w2: [114, 71] }), dur: 3 },
+  hundplanke: { a: P({ hip: [74, 54], lean: 131.8, f1: [52, 86], f2: [54, 86], t1: [6, 2], t2: [6, 2], w1: [112, 88], w2: [114, 88] }), b: P({ hip: [86.4, 71.2], lean: 70.9, ht: -22, f1: [50, 84], f2: [52, 84], t1: [1, 4.5], t2: [1, 4.5], w1: [112, 88], w2: [114, 88] }), dur: 4.5 },
+  verdens: { a: P({ hip: [64, 72], lean: 62, ht: -20, f1: [86, 88], f2: [34, 86], t2: [2, 3], w1: [90, 86], w2: [92, 86] }), b: P({ hip: [64, 72], lean: 62, ht: -45, f1: [86, 88], f2: [34, 86], t2: [2, 3], w1: [80, 35], w2: [92, 86] }), dur: 4 },
+  dypsitt: { a: P({ hip: [62, 76], lean: 28, f1: [70, 88], f2: [74, 88], w1: [84, 62], w2: [82, 62] }), b: P({ hip: [62, 77.2], lean: 26, f1: [70, 88], f2: [74, 88], w1: [84, 63], w2: [82, 63] }), mode: 'alt', dur: 4 },
+  hofteboy: { a: P({ hip: [60, 66], lean: -4, f1: [88, 88], f2: [36, 87], t2: [-5, 1], w1: [66, 64], w2: [57, 17] }), b: P({ hip: [66, 67], lean: -8, f1: [88, 88], f2: [36, 87], t2: [-5, 1], w1: [70, 64], w2: [60, 17] }), mode: 'alt', dur: 5 },
+  hifive: { a: P(PU), b: P({ ...PU, w1: [117, 60] }), pair: 'face', dur: 2.4 },
+  ryggkneboy: { a: P({ hip: [62, 50], f1: [75, 88], f2: [77, 88], w1: [70, 50], w2: [68, 50] }), b: P({ hip: [60, 68], f1: [75, 88], f2: [77, 88], w1: [78, 60], w2: [76, 60] }), pair: 'back', shift: 12, dur: 3.4 }
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+const lerpPose = (a, b, t) => { const o = {}; for (const k in a) o[k] = Array.isArray(a[k]) ? [lerp(a[k][0], b[k][0], t), lerp(a[k][1], b[k][1], t)] : lerp(a[k], b[k], t); return o; };
+function ik(R, T, a, b, s) {
+  const dx = T[0] - R[0], dy = T[1] - R[1], th = Math.atan2(dy, dx);
+  const d = Math.min(Math.max(Math.hypot(dx, dy), Math.abs(a - b) + .01), a + b - .01);
+  const al = Math.acos((a * a + d * d - b * b) / (2 * a * d));
+  return [[R[0] + a * Math.cos(th + s * al), R[1] + a * Math.sin(th + s * al)], [R[0] + d * Math.cos(th), R[1] + d * Math.sin(th)]];
+}
+function solve(p) {
+  const r = Math.PI / 180, L = p.lean * r, H = (p.lean + p.ht) * r;
+  const neck = [p.hip[0] + BODY.to * Math.sin(L), p.hip[1] - BODY.to * Math.cos(L)];
+  const head = [neck[0] + BODY.hd * Math.sin(H), neck[1] - BODY.hd * Math.cos(H)];
+  const [k1, a1] = ik(p.hip, p.f1, BODY.th, BODY.sh, -1), [k2, a2] = ik(p.hip, p.f2, BODY.th, BODY.sh, -1);
+  const [e1, h1] = ik(neck, p.w1, BODY.ua, BODY.fa, 1), [e2, h2] = ik(neck, p.w2, BODY.ua, BODY.fa, 1);
+  return { hip: p.hip, neck, head, k1, a1, k2, a2, e1, h1, e2, h2, o1: [a1[0] + p.t1[0], a1[1] + p.t1[1]], o2: [a2[0] + p.t2[0], a2[1] + p.t2[1]], lean: p.lean };
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+const sv = (tag, at) => { const e = document.createElementNS(SVGNS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+const pts = (...a) => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+function figureParts(g, A) {
+  const mk = c => { const e = sv('polyline', { class: 'fg ' + c }); g.append(e); return e; };
+  const packBack = A.pack === 'back' ? g.appendChild(sv('rect', { class: 'fg-pack', x: -6, y: -10, width: 11, height: 20, rx: 3.5 })) : null;
+  const arm2 = mk('fg-far'), leg2 = mk('fg-far'), torso = mk('fg-near');
+  const head = g.appendChild(sv('circle', { class: 'fg-head', r: BODY.hr }));
+  const leg1 = mk('fg-near'), arm1 = mk('fg-near');
+  const pack = A.pack && A.pack !== 'back' ? g.appendChild(sv('rect', { class: 'fg-pack', width: 14, height: 16, rx: 4 })) : null;
+  return j => {
+    arm2.setAttribute('points', pts(j.neck, j.e2, j.h2)); leg2.setAttribute('points', pts(j.hip, j.k2, j.a2, j.o2));
+    torso.setAttribute('points', pts(j.hip, j.neck));
+    head.setAttribute('cx', j.head[0].toFixed(1)); head.setAttribute('cy', j.head[1].toFixed(1));
+    leg1.setAttribute('points', pts(j.hip, j.k1, j.a1, j.o1)); arm1.setAttribute('points', pts(j.neck, j.e1, j.h1));
+    if (pack) {
+      const mx = (j.h1[0] + j.h2[0]) / 2, my = (j.h1[1] + j.h2[1]) / 2;
+      pack.setAttribute('x', (mx - 7).toFixed(1)); pack.setAttribute('y', (A.pack === 'hang' ? my + 1 : my - 8).toFixed(1));
+    }
+    if (packBack) {
+      const r = j.lean * Math.PI / 180, cx = j.hip[0] + 15 * Math.sin(r) - 8 * Math.cos(r), cy = j.hip[1] - 15 * Math.cos(r) - 8 * Math.sin(r);
+      packBack.setAttribute('transform', `translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${j.lean.toFixed(1)})`);
+    }
+  };
+}
+const shape = (ph, mode) => {
+  if (mode === 'alt') return .5 - .5 * Math.cos(2 * Math.PI * ph);
+  const e = x => .5 - .5 * Math.cos(Math.PI * x);
+  return ph < .4 ? e(ph / .4) : ph < .5 ? 1 : ph < .9 ? 1 - e((ph - .5) / .4) : 0;
+};
+const live = new Set(); let raf = 0;
+const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick(now) {
+  for (const f of live) { if (!f.host.isConnected) { live.delete(f); continue; } f.draw(shape(((now - f.t0) / 1000 / f.dur) % 1, f.mode)); }
+  raf = live.size ? requestAnimationFrame(tick) : 0;
+}
+function mountFigure(host, key, opt = {}) {
+  const A = ANIMS[key]; host.textContent = ''; if (!A) return;
+  const W = A.pair === 'face' ? 241 : 140;
+  const svg = sv('svg', { viewBox: `0 -11 ${W} 104`, class: 'fig', role: 'img', 'aria-label': opt.label || 'Figur som viser øvelsen' });
+  svg.append(sv('line', { x1: 5, y1: 90.6, x2: W - 5, y2: 90.6, class: 'fg-floor' }));
+  if (A.chair) svg.append(sv('path', { class: 'fg-prop', d: 'M37 48V90M37 72H56V90' }));
+  if (A.box) svg.append(sv('path', { class: 'fg-prop', d: 'M81 90V74.5H110V90' }));
+  if (A.wall) svg.append(sv('path', { class: 'fg-prop', d: 'M43.5 -6V90M43.5 6l-6 6M43.5 26l-6 6M43.5 46l-6 6M43.5 66l-6 6' }));
+  const g = sv('g', A.shift ? { transform: `translate(${A.shift},0)` } : {}); svg.append(g);
+  let u2 = null;
+  if (A.pair) { const g2 = sv('g', { class: 'fg2', transform: `translate(${A.pair === 'face' ? 241 : 117},0) scale(-1,1)` }); g.append(g2); u2 = figureParts(g2, A); }
+  const u1 = figureParts(g, A);
+  const draw = t => { const j = solve(lerpPose(A.a, A.b, t)); u1(j); if (u2) u2(j); };
+  host.append(svg);
+  if (opt.animate && !reduced) {
+    draw(0); live.add({ host, draw, dur: A.dur * (opt.slow || 1), mode: A.mode, t0: performance.now() });
+    if (!raf) raf = requestAnimationFrame(tick);
+  } else draw(opt.t != null ? opt.t : A.thumb != null ? A.thumb : 1);
+}
+const animOf = id => EX[id].anim || id;
+const mountAll = root => $$('[data-fig]', root).forEach(el => { const id = el.dataset.fig; mountFigure(el, animOf(id), { animate: el.dataset.anim === '1', slow: EX[id].slow, label: EX[id].n }); });
+
+/* ---------- høydekurver i bakgrunnen ---------- */
+function drawTopo() {
+  const c = $('#topo'), app = $('#app'), w = app.clientWidth, h = app.clientHeight; if (!w || !h) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  c.width = w * dpr; c.height = h * dpr;
+  const x = c.getContext('2d'); x.scale(dpr, dpr);
+  let s = 20261; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const hills = Array.from({ length: 7 }, () => ({ x: rnd() * 520, y: rnd() * 900, r: 90 + rnd() * 170, a: .5 + rnd() }));
+  hills.push({ x: 400, y: 70, r: 150, a: 1.5 });
+  const f = (px, py) => { let v = 0; for (const k of hills) { const dx = px - k.x, dy = py - k.y; v += k.a * Math.exp(-(dx * dx + dy * dy) / (k.r * k.r)); } return v; };
+  const step = 9, cols = Math.ceil(w / step) + 1, rows = Math.ceil(h / step) + 1, g = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) g[r * cols + q] = f(q * step, r * step);
+  x.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--contour').trim() || '#c2a67f';
+  x.lineCap = 'round';
+  const E = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]];
+  for (let li = 1; li <= 16; li++) {
+    const lv = li * .125; x.lineWidth = li % 5 === 0 ? 1.5 : .75; x.globalAlpha = li % 5 === 0 ? .8 : .55; x.beginPath();
+    for (let r = 0; r < rows - 1; r++) for (let q = 0; q < cols - 1; q++) {
+      const P4 = [];
+      for (const [ax, ay, bx, by] of E) {
+        const va = g[(r + ay) * cols + q + ax], vb = g[(r + by) * cols + q + bx];
+        if ((va < lv) !== (vb < lv)) { const t = (lv - va) / (vb - va); P4.push([(q + ax + (bx - ax) * t) * step, (r + ay + (by - ay) * t) * step]); }
+      }
+      for (let i = 0; i + 1 < P4.length; i += 2) { x.moveTo(P4[i][0], P4[i][1]); x.lineTo(P4[i + 1][0], P4[i + 1][1]); }
+    }
+    x.stroke();
+  }
+}
+
+/* ---------- treneren: dagens forslag ---------- */
+function weekStats(p, mon) {
+  const s = { run: 0, hike: 0, other: 0, strength: 0, mob: 0, nS: 0, nM: 0, km: 0, hm: 0, n: 0 }, a = iso(mon), b = iso(addDays(mon, 6));
+  for (const e of entries(p)) { if (e.date < a || e.date > b) continue; s[e.type] += e.min || 0; s.n++; if (e.type === 'strength') s.nS++; if (e.type === 'mob') s.nM++; s.km += e.km || 0; s.hm += e.hm || 0; }
+  s.kond = s.run + s.hike + s.other; return s;
+}
+const eName = e => e.title || TYPES[e.type].n;
+function suggest(p) {
+  const now = new Date(), td = iso(now), yd = iso(addDays(now, -1)), wd = (now.getDay() + 6) % 7;
+  const mine = entries(p), today = mine.filter(e => e.date === td), yest = mine.filter(e => e.date === yd), w = weekStats(p, monday(now));
+  if (today.length) {
+    const more = w.nM < GOAL.mob;
+    return { type: 'done', title: 'Dagens økt er gjort', why: `${today.map(eName).join(' og ')} er logget i dag. ${more ? 'Har du tolv minutter til, runder Myk og ledig av dagen godt.' : 'Resten av dagen er restitusjon.'}`, prog: more ? 'mob' : null };
+  }
+  const hardY = yest.find(e => (e.type === 'hike' && e.min >= 180) || (e.feel && e.feel[p] === 'hard') || (e.type === 'run' && e.min >= 75));
+  if (hardY) return { type: 'mob', title: 'Myk dag i dag', why: `I går var en hard dag (${eName(hardY).toLowerCase()}). Kroppen blir sterkere av hvilen etterpå, så i dag holder det med tolv minutter bevegelighet.`, prog: 'mob' };
+  const strY = yest.some(e => e.type === 'strength');
+  const lastS = mine.filter(e => e.type === 'strength' && e.prog).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.ts - a.ts)[0];
+  const order = ['heleA', 'heleB', 'lopesterk', 'fjellbein'];
+  const nextP = lastS && order.includes(lastS.prog) ? order[(order.indexOf(lastS.prog) + 1) % order.length] : 'heleA';
+  const strLine = `${w.nS} av ${GOAL.str} styrkeøkter er gjort denne uka.`;
+  let base = TEMPLATE[wd], why = '';
+  if (base.type === 'strength' && strY) { base = TEMPLATE[4]; why = 'Du trente styrke i går, og musklene trenger et døgn til. '; }
+  else if (base.type === 'strength' && w.nS >= 3) { base = TEMPLATE[4]; why = 'Styrken er godt dekket denne uka. '; }
+  else if (base.type !== 'strength' && base.type !== 'hike' && w.nS < GOAL.str && !strY && wd >= 4) { base = TEMPLATE[0]; why = 'Uka er snart over. '; }
+  if (base.type === 'strength') { const g = PROG[nextP]; return { type: 'strength', title: 'Styrke hjemme', why: `${why}${strLine} ${g.n} tar ${g.min} minutter og krever en stol og en ryggsekk.`, prog: nextP }; }
+  if (base.type === 'mob') return { type: 'mob', title: base.t, why: `${why}Midt mellom de harde øktene trenger kroppen en rolig dag. ${w.nM} av ${GOAL.mob} myke økter er gjort denne uka.`, prog: 'mob' };
+  if (base.type === 'hike') return { type: 'hike', title: 'Fjelltur', why: 'Helg betyr tur. Gå rolig og lenge, og ta med nok mat. Logg tid og høydemeter når dere er hjemme.', log: 'hike' };
+  const hardWeek = mine.filter(e => e.date >= iso(monday(now)) && e.feel && e.feel[p] === 'hard').length;
+  const r = base.run === 'fart' && hardWeek >= 2 ? RUNS.rolig : RUNS[base.run || 'rolig'];
+  return { type: 'run', title: r.t, why: `${why}${hardWeek >= 2 && base.run === 'fart' ? 'Du har allerede to harde økter denne uka, så denne går rolig. ' : ''}${w.kond} av ${GOAL.kond} minutter kondisjon er gjort denne uka.`, how: r.how, log: 'run', logTitle: r.t };
+}
+
+/* ---------- visninger ---------- */
+const TABS = ['uka', 'styrke', 'logg', 'oppskrift'];
+const tab = () => { const h = location.hash.slice(1); return TABS.includes(h) ? h : 'uka'; };
+const VIEW = {
+  uka() {
+    const now = new Date(), mon = monday(now), td = iso(now), s = suggest(st.me), sun = addDays(mon, 6);
+    const range = mon.getMonth() === sun.getMonth() ? `${mon.getDate()}.–${sun.getDate()}. ${MN[sun.getMonth()]}` : `${mon.getDate()}. ${MN[mon.getMonth()]}–${sun.getDate()}. ${MN[sun.getMonth()]}`;
+    const c = TYPES[s.type] ? TYPES[s.type].c : 'var(--hike)';
+    let cta = '';
+    if (s.prog) cta = `<button class="btn" data-act="program" data-id="${s.prog}">${s.type === 'done' ? 'Åpne' : 'Start'} ${esc(PROG[s.prog].n)} · ${PROG[s.prog].min} min</button>`;
+    else if (s.log) cta = `<button class="btn" data-act="log" data-type="${s.log}" data-title="${esc(s.logTitle || '')}">Logg ${s.log === 'hike' ? 'turen' : 'løpeturen'} etterpå</button>`;
+    const days = DN.map((n, i) => {
+      const d = addDays(mon, i), ds = iso(d), lanes = ['a', 'b'].map(k => {
+        const es = entries(k).filter(e => e.date === ds);
+        const marks = es.length ? es.map(e => `<i class="mk" style="--c:${TYPES[e.type].c}"></i>`).join('') : (ds >= td ? `<i class="mk plan" style="--c:${TYPES[TEMPLATE[i].type].c}"></i>` : '');
+        return `<span class="lane">${marks}</span>`;
+      }).join('');
+      return `<button class="day${ds === td ? ' is-today' : ''}" data-act="day" data-date="${ds}" aria-label="${DNL[i]} ${d.getDate()}. ${MN[d.getMonth()]}"><span class="hd">${n}<b>${d.getDate()}</b></span>${lanes}</button>`;
+    }).join('');
+    const bal = k => {
+      const w = weekStats(k, mon), pips = (n, g) => Array.from({ length: g }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+      return `<div class="bal"><h3>${whoBadge(k)} ${esc(st.people[k].name)}</h3>
+        <div class="meter${w.kond >= GOAL.kond ? ' ok' : ''}" style="--c:var(--run)"><span>Kondisjon</span><span class="mv">${w.kond} / ${GOAL.kond} min</span><span class="mb"><i style="width:${Math.min(100, w.kond / GOAL.kond * 100)}%"></i></span></div>
+        <div class="meter${w.nS >= GOAL.str ? ' ok' : ''}" style="--c:var(--red)"><span>Styrke</span><span class="mv">${w.nS} / ${GOAL.str}</span><span class="mb pips">${pips(w.nS, GOAL.str)}</span></div>
+        <div class="meter${w.nM >= GOAL.mob ? ' ok' : ''}" style="--c:var(--mob)"><span>Bevegelighet</span><span class="mv">${w.nM} / ${GOAL.mob}</span><span class="mb pips">${pips(w.nM, GOAL.mob)}</span></div></div>`;
+    };
+    const hm = Object.values(st.log).reduce((t, e) => t + (e.hm || 0) * e.who.length, 0);
+    const ni = PEAKS.findIndex(p => p[1] > hm), next = ni < 0 ? null : PEAKS[ni], prev = ni > 0 ? PEAKS[ni - 1][1] : 0;
+    const maxH = PEAKS[PEAKS.length - 1][1], pw = 320 / PEAKS.length;
+    const ridge = PEAKS.map((p, i) => {
+      const hh = 12 + 52 * Math.sqrt(p[1] / maxH), x0 = i * pw, tri = `${x0 + 2},70 ${x0 + pw / 2},${70 - hh} ${x0 + pw - 2},70`;
+      const cls = hm >= p[1] ? 'done' : 'todo', frac = i === ni ? (hm - prev) / (p[1] - prev) : 0;
+      const part = frac > 0 ? `<clipPath id="pk${i}"><rect x="${x0}" y="${70 - hh * frac}" width="${pw}" height="${hh * frac}"/></clipPath><polygon class="part" clip-path="url(#pk${i})" points="${tri}"/>` : '';
+      return `${part}<polygon class="${cls}" points="${tri}"/><text x="${x0 + pw / 2}" y="84" text-anchor="middle">${nf(p[1])}</text>`;
+    }).join('');
+    const peakTxt = !hm ? `Logg en tur med høydemeter, så starter klatringen mot ${PEAKS[0][0]} (${nf(PEAKS[0][1])} moh).` : next ? `${nf(next[1] - hm)} høydemeter igjen til ${next[0]} (${nf(next[1])} moh).` : 'Dere har klatret forbi Mount Everest. Det finnes ikke høyere fjell å ta av.';
+    const fresh = st.people.a.name === 'Meg' && st.people.b.name === 'Samboer';
+    return `${fresh ? `<button class="card setup" data-act="settings"><span class="eyebrow">Første gang</span><b>Hva heter dere to?</b><span class="small muted">Legg inn navn og alder, så blir forslag og logg deres egne.</span></button>` : ''}<section class="hero">
+        <p class="eyebrow">Uke ${weekNo(now)} · ${range} · forslag til ${esc(st.people[st.me].name)}</p>
+        <h1>${esc(s.title)}</h1>
+        <p class="why">${esc(s.why)}</p>
+        ${s.how ? `<p class="how" style="--c:${c}">${esc(s.how)}</p>` : ''}
+        ${cta}
+      </section>
+      <section aria-label="Denne uka" style="display:flex;flex-direction:column;gap:10px">
+        <div class="week"><div class="lab"><span></span>${whoBadge('a')}${whoBadge('b')}</div>${days}</div>
+        <div class="legend">${['run', 'hike', 'strength', 'mob'].map(k => `<span class="tag" style="--c:${TYPES[k].c}">${TYPES[k].n}</span>`).join('')}<span class="tag plan">Planlagt</span></div>
+      </section>
+      <section class="card"><h2>Ukas balanse</h2><div class="bals">${bal('a')}${bal('b')}</div></section>
+      <section class="card peak">
+        <p class="eyebrow">Felles fjellkonto</p>
+        <p class="big">${nf(hm)}<small>HØYDEMETER</small></p>
+        <svg class="ridge" viewBox="0 0 320 88" role="img" aria-label="Topper dere har nådd med samlede høydemeter">${ridge}</svg>
+        <p>${esc(peakTxt)}</p>
+      </section>
+      <section class="row fill" aria-label="Logg en økt">
+        <button class="btn ghost sm" data-act="log" data-type="run">${ic('run')} Løp</button>
+        <button class="btn ghost sm" data-act="log" data-type="hike">${ic('hike')} Fjelltur</button>
+        <button class="btn ghost sm" data-act="log" data-type="other">${ic('other')} Annet</button>
+      </section>`;
+  },
+  styrke() {
+    const card = p => `<button class="prog" data-act="program" data-id="${p.id}">
+      <span class="thumb" data-fig="${p.items[0]}"></span>
+      <span class="meta"><span class="line1"><h2>${esc(p.n)}</h2></span><p>${esc(p.focus)}</p>
+      <span class="line1"><span class="tag" style="--c:${TYPES[p.type].c}">${p.min} min</span><span class="tag">${p.rounds} runder</span>${p.pair ? '<span class="tag" style="--c:var(--run)">For to</span>' : ''}</span></span></button>`;
+    return `<section class="hero"><p class="eyebrow">Hjemme, uten apparater</p><h1>Styrke på stuegulvet</h1>
+        <p class="why">En stol, en vegg og en ryggsekk med bøker eller vannflasker er alt dere trenger. Hver øvelse har tre nivåer, så dere kan trene samme økt med hver deres motstand.</p></section>
+      <section class="progs" aria-label="Økter">${PROGS.map(card).join('')}</section>
+      <section style="display:flex;flex-direction:column;gap:10px"><h2>Alle øvelsene</h2>
+        <div class="lib">${Object.keys(EX).map(id => `<button data-act="exercise" data-id="${id}"><span class="thumb" data-fig="${id}"></span>${esc(EX[id].n)}</button>`).join('')}</div></section>`;
+  },
+  logg() {
+    const p = st.me, now = new Date(), mon = monday(now), weeks = Array.from({ length: 6 }, (_, i) => addDays(mon, (i - 5) * 7));
+    const stats = weeks.map(w => weekStats(p, w)), tot = s => s.kond + s.strength + s.mob, max = Math.max(60, ...stats.map(tot));
+    const cols = stats.map((s, i) => {
+      const t = tot(s), segs = ['run', 'hike', 'other', 'strength', 'mob'].filter(k => s[k]).map(k => `<i style="--c:${TYPES[k].c};height:${Math.max(3, s[k] / max * 104)}px"></i>`).join('');
+      return `<div class="col${i === 5 ? ' now' : ''}"><span class="val">${t ? (t < 60 ? t + ' min' : nf(t / 60, 1) + ' t') : ''}</span><span class="stack">${segs}</span><span class="wk">Uke ${weekNo(weeks[i])}</span></div>`;
+    }).join('');
+    const yr = String(now.getFullYear()), mine = entries(p).filter(e => e.date.startsWith(yr));
+    const sum = k => mine.reduce((t, e) => t + (e[k] || 0), 0);
+    const all = Object.values(st.log).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.ts - a.ts).slice(0, 80);
+    let hist = '', cur = '';
+    for (const e of all) {
+      const d = parseD(e.date), wk = iso(monday(d));
+      if (wk !== cur) { cur = wk; hist += `<div class="wkhead"><h3>Uke ${weekNo(d)}</h3><span class="small muted">${monday(d).getDate()}. ${MN[monday(d).getMonth()]}–${addDays(monday(d), 6).getDate()}. ${MN[addDays(monday(d), 6).getMonth()]}</span></div>`; }
+      const bits = [fmtDate(e.date)]; if (e.km) bits.push(nf(e.km, 1) + ' km'); if (e.min) bits.push(fmtMin(e.min)); if (e.hm) bits.push(nf(e.hm) + ' hm');
+      const feel = e.feel ? [...new Set(Object.values(e.feel))].join(' / ') : ''; if (feel) bits.push(feel);
+      hist += `<div class="entry" style="--c:${TYPES[e.type].c}"><span class="bar"></span><div class="body"><span class="t">${esc(eName(e))} ${e.who.map(whoBadge).join('')}</span><span class="d">${esc(bits.join(' · '))}</span></div>
+        ${st.confirmDel === e.id ? `<span class="row"><button class="btn sm" data-act="delYes" data-id="${e.id}">Slett</button><button class="btn quiet sm" data-act="delNo">Behold</button></span>` : `<button class="x" data-act="del" data-id="${e.id}" aria-label="Slett ${esc(eName(e))}"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`}</div>`;
+    }
+    return `<section class="hero"><p class="eyebrow">Treningsdagbok</p><h1>Loggen til ${esc(st.people[p].name)}</h1></section>
+      <section class="card"><h2>Siste seks uker</h2><div class="chart" role="img" aria-label="Timer trening per uke de siste seks ukene">${cols}</div>
+        <div class="legend">${Object.keys(TYPES).map(k => `<span class="tag" style="--c:${TYPES[k].c}">${TYPES[k].n}</span>`).join('')}</div></section>
+      <section class="card"><h2>Hittil i ${yr}</h2><div class="totals">
+        <div><b>${mine.length}</b><span>Økter</span></div><div><b>${nf(sum('min') / 60, 0)}</b><span>Timer</span></div>
+        <div><b>${nf(sum('km'), 0)}</b><span>Kilometer</span></div><div><b>${nf(sum('hm'))}</b><span>Høydemeter</span></div></div></section>
+      <button class="btn" data-act="log" data-type="run">Logg en økt</button>
+      <section class="hist" aria-label="Alle økter"><h2>Felles historikk</h2>${hist || '<p class="empty">Ingen økter er logget ennå. Den første dukker opp her når en av dere fullfører en styrkeøkt eller logger en tur.</p>'}</section>`;
+  },
+  oppskrift() {
+    const wd = (new Date().getDay() + 6) % 7;
+    const plan = TEMPLATE.map((t, i) => `<li class="${i === wd ? 'is-today' : ''}"><span class="dn">${DN[i]}</span><div><span class="pt"><span class="tag" style="--c:${TYPES[t.type].c}">${TYPES[t.type].n}</span>${esc(t.t)}</span><p class="small muted">${esc(t.d)}</p></div></li>`).join('');
+    const ageLine = k => { const p = st.people[k]; return p.age >= 50
+      ? `<p><b>${esc(p.name)}, ${p.age} år:</b> Bruk åtte minutter på oppvarmingen, og prioriter tung styrke og småhopp. Gi beina 48 timer mellom to harde økter.</p>`
+      : `<p><b>${esc(p.name)}, ${p.age} år:</b> Kondisjonen tåler mye, men senene bruker lengre tid på å henge med. Øk løpsmengden med høyst ti prosent fra uke til uke.</p>`; };
+    return `<section class="hero"><p class="eyebrow">Oppskriften</p><h1>Riktig blanding slår mer trening</h1>
+        <p class="why">Dere trener allerede ofte. Det som gir mest nå, er å fordele øktene så løp, fjell og styrke bygger på hverandre. Forslaget på Uka-fanen følger denne uka og justerer seg etter det dere faktisk logger.</p></section>
+      <section class="card"><h2>En god uke</h2><ol class="plan">${plan}</ol></section>
+      <section class="card"><h2>Fem regler, viktigst først</h2><ol class="rules">
+        <li><div><b>Styrke to ganger i uka, hele året</b><p class="prose">Fra 40-årsalderen mister kroppen muskler hvert år hvis de ikke brukes. To økter i uka er nok til å holde på dem. Velg et nivå der de to siste repetisjonene er tunge.</p></div></li>
+        <li><div><b>Hard dag, så rolig dag</b><p class="prose">Legg aldri to harde dager etter hverandre. De fleste turene går i pratetempo, og én til to økter i uka kan være harde.</p></div></li>
+        <li><div><b>Ett bein om gangen</b><p class="prose">Kontroll på ett bein er det som sparer knærne i nedoverbakkene. Bremsetrinn og ettbeins markløft er forsikringen for fjellturene.</p></div></li>
+        <li><div><b>Litt spenst hver uke</b><p class="prose">Småhopp og raske tåhev holder sener og skjelett sterke. Det tar to minutter og ligger inne i Løpesterk.</p></div></li>
+        <li><div><b>Hvile er en del av treningen</b><p class="prose">Kroppen trenger lengre tid enn før. Sov nok, spis protein til måltidene og ta en myk dag etter lange turer.</p></div></li></ol></section>
+      <section class="card"><h2>Tilpasset dere</h2><div class="prose" style="display:flex;flex-direction:column;gap:10px">${ageLine('a')}${ageLine('b')}</div></section>
+      <section class="card"><h2>Utstyret dere allerede har</h2><div class="gear"><span>Stødig stol</span><span>Ryggsekk med bøker</span><span>Trappetrinn</span><span>En vegg</span><span>Gulvplass</span></div>
+        <p class="prose small muted">Vil dere kjøpe noe, gir en kettlebell på 12 til 16 kilo og en treningsstrikk mest for pengene. Sekken gjør samme jobb fram til da.</p></section>
+      <p class="small muted prose">Rådene er generelle. Kjenn etter underveis, og snakk med lege eller fysioterapeut ved smerter som varer eller sykdom.</p>`;
+  }
+};
+function renderTop() {
+  $('#meSeg').innerHTML = ['a', 'b'].map(k => `<button data-act="me" data-p="${k}" aria-pressed="${st.me === k}">${esc(st.people[k].name)}</button>`).join('');
+}
+let lastTab = '';
+function render() {
+  const t = tab(), main = $('#main'), keep = t === lastTab ? main.scrollTop : 0;
+  renderTop();
+  $$('.tabs a').forEach(a => a.dataset.tab === t ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  main.innerHTML = VIEW[t]();
+  mountAll(main); main.scrollTop = keep; lastTab = t;
+}
+
+/* ---------- ark ---------- */
+let sheetClose = null;
+function openSheet(html, init) {
+  closeSheet();
+  const host = $('#sheetHost');
+  host.innerHTML = `<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
+  const sh = $('.sheet', host); mountAll(sh); if (init) init(sh); sh.focus();
+  sheetClose = () => { host.innerHTML = ''; sheetClose = null; };
+}
+function closeSheet() { if (sheetClose) sheetClose(); }
+const shd = t => `<div class="shd"><h2>${esc(t)}</h2><button class="icon-btn" data-act="close" aria-label="Lukk"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+const chips = (name, opts, val, multi) => `<div class="row" data-chips="${name}"${multi ? ' data-multi="1"' : ''}>${opts.map(([v, l]) => `<button type="button" class="chip" data-act="chip" data-v="${v}" aria-pressed="${multi ? val.includes(v) : val === v}">${l}</button>`).join('')}</div>`;
+const chipVal = (root, name) => { const g = $(`[data-chips="${name}"]`, root), on = $$('[aria-pressed="true"]', g).map(b => b.dataset.v); return g.dataset.multi ? on : on[0]; };
+const whoOpts = () => [['a', esc(st.people.a.name)], ['b', esc(st.people.b.name)]];
+
+function openLog(o = {}) {
+  const type = TYPES[o.type] ? o.type : 'run', date = o.date || iso(new Date());
+  openSheet(`${shd('Logg en økt')}
+    <form id="logForm" novalidate style="display:flex;flex-direction:column;gap:16px">
+      <div class="field"><span class="lbl">Hva gjorde dere?</span>${chips('type', Object.keys(TYPES).map(k => [k, ic(k) + TYPES[k].n]), type)}</div>
+      <div class="field"><span class="lbl">Hvem var med?</span>${chips('who', whoOpts(), o.who || [st.me], true)}</div>
+      <div class="cols">
+        <div class="field"><label for="lfDate">Dato</label><input id="lfDate" type="date" value="${date}" max="${iso(addDays(new Date(), 1))}"></div>
+        <div class="field"><label for="lfH">Timer</label><input id="lfH" inputmode="numeric" placeholder="0"></div>
+        <div class="field"><label for="lfM">Minutter</label><input id="lfM" inputmode="numeric" placeholder="45"></div>
+      </div>
+      <div class="cols" id="lfDist">
+        <div class="field"><label for="lfKm">Kilometer</label><input id="lfKm" inputmode="decimal" placeholder="8,5"></div>
+        <div class="field"><label for="lfHm">Høydemeter</label><input id="lfHm" inputmode="numeric" placeholder="350"></div>
+      </div>
+      <div class="field"><span class="lbl">Hvordan føltes det?</span>${chips('feel', [['lett', 'Lett'], ['passe', 'Passe'], ['hard', 'Hardt']], 'passe')}</div>
+      <div class="field"><label for="lfTitle">Navn på økta (valgfritt)</label><input id="lfTitle" maxlength="60" value="${esc(o.title || '')}" placeholder="Rundtur til Ulriken"></div>
+      <p class="err" id="lfErr" hidden></p>
+      <div class="sticky"><button class="btn" type="submit">Lagre økta</button></div>
+    </form>`, sh => {
+    const sync = () => { const t = chipVal(sh, 'type'); $('#lfDist', sh).hidden = t === 'strength' || t === 'mob'; };
+    sh.addEventListener('click', e => { if (e.target.closest('[data-chips="type"]')) setTimeout(sync); });
+    sync();
+    $('#logForm', sh).addEventListener('submit', e => {
+      e.preventDefault();
+      const t = chipVal(sh, 'type'), who = chipVal(sh, 'who'), min = Math.round(num($('#lfH').value) * 60 + num($('#lfM').value)), err = $('#lfErr', sh);
+      const date = $('#lfDate').value, dist = !(t === 'strength' || t === 'mob');
+      const fail = m => { err.textContent = m; err.hidden = false; };
+      if (!who.length) return fail('Velg hvem som var med.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('Velg en dato.');
+      if (!min) return fail('Skriv inn hvor lenge økta varte.');
+      const feel = chipVal(sh, 'feel'), fm = {}; who.forEach(k => fm[k] = feel);
+      addEntry({ type: t, date, who, min, km: dist ? num($('#lfKm').value) : 0, hm: dist ? num($('#lfHm').value) : 0, title: $('#lfTitle').value, feel: fm });
+      closeSheet(); toast('Økta er lagret.');
+    });
+  });
+}
+function openDay(date) {
+  const d = parseD(date), i = (d.getDay() + 6) % 7, t = TEMPLATE[i], es = Object.values(st.log).filter(e => e.date === date);
+  const list = es.map(e => `<div class="entry" style="--c:${TYPES[e.type].c}"><span class="bar"></span><div class="body"><span class="t">${esc(eName(e))} ${e.who.map(whoBadge).join('')}</span><span class="d">${esc([e.km ? nf(e.km, 1) + ' km' : '', e.min ? fmtMin(e.min) : '', e.hm ? nf(e.hm) + ' hm' : ''].filter(Boolean).join(' · '))}</span></div><span></span></div>`).join('');
+  openSheet(`${shd(fmtDate(date))}
+    <div class="card"><span class="tag" style="--c:${TYPES[t.type].c}">Oppskriften sier ${TYPES[t.type].n.toLowerCase()}</span><div><h3 style="text-transform:none;font-size:20px">${esc(t.t)}</h3><p class="small muted">${esc(t.d)}</p></div>
+      ${t.prog ? `<button class="btn ghost sm" data-act="program" data-id="${t.prog}">Åpne ${esc(PROG[t.prog].n)}</button>` : ''}</div>
+    ${list ? `<div class="hist"><h3>Logget</h3>${list}</div>` : ''}
+    <button class="btn" data-act="log" data-type="${t.type}" data-date="${date}">Logg en økt denne dagen</button>`);
+}
+function openSettings() {
+  const row = k => `<div class="cols"><div class="field"><label for="sn${k}">Navn</label><input id="sn${k}" maxlength="20" value="${esc(st.people[k].name)}"></div><div class="field"><label for="sa${k}">Alder</label><input id="sa${k}" inputmode="numeric" value="${st.people[k].age}"></div></div>`;
+  openSheet(`${shd('Dere to')}
+    <form id="setForm" novalidate style="display:flex;flex-direction:column;gap:16px">
+      ${row('a')}${row('b')}
+      <div class="field"><span class="lbl">Hvem bruker denne enheten mest?</span>${chips('me', whoOpts(), st.me)}</div>
+      <div class="field"><span class="lbl">Lyd i øktene</span>${chips('sound', [['1', 'Pip på'], ['0', 'Stille']], st.sound ? '1' : '0')}</div>
+      ${syncNote()}
+      <p class="small muted">Del appen med samboeren fra Del-knappen, og gi tilgang som bidragsyter. Da fører dere samme logg fra hver deres telefon.</p>
+      <div class="sticky"><button class="btn" type="submit">Lagre</button></div>
+    </form>`, sh => {
+    $('#setForm', sh).addEventListener('submit', e => {
+      e.preventDefault();
+      for (const k of ['a', 'b']) {
+        const p = normP({ ...st.people[k], name: $('#sn' + k).value, age: Math.round(num($('#sa' + k).value)) }, k);
+        if (p.name !== st.people[k].name || p.age !== st.people[k].age) { st.people[k] = p; savePerson(k); }
+      }
+      st.me = chipVal(sh, 'me') === 'b' ? 'b' : 'a'; LS.set('me', st.me);
+      st.sound = chipVal(sh, 'sound') === '1'; LS.set('sound', st.sound);
+      closeSheet(); render(); toast('Lagret.');
+    });
+  });
+}
+function openExercise(id) {
+  const x = EX[id];
+  openSheet(`${shd(x.n)}<p class="eyebrow">${esc(x.m)}</p>
+    <div class="exbig" data-fig="${id}" data-anim="1"></div>
+    <ul class="cues">${x.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+    <div><h3>Tre nivåer</h3><ol class="lvls">${x.lv.map((l, i) => `<li><b>${i + 1}</b><span>${esc(l[0])}</span><span class="num">${esc(dose(l[1]))}${x.side ? ' per side' : ''}</span></li>`).join('')}</ol></div>`);
+}
+const levelRows = (id, who, ctl) => who.map(k => { const i = lvl(k, id), l = EX[id].lv[i];
+  return `<div class="lvl">${whoBadge(k)}<span class="txt"><b>Nivå ${i + 1} · ${esc(dose(l[1]))}${EX[id].side ? ' per side' : ''}</b><br>${esc(l[0])}</span>${ctl ? `<span class="step"><button data-act="lvl" data-ex="${id}" data-p="${k}" data-d="-1" aria-label="Lettere for ${esc(st.people[k].name)}"${i === 0 ? ' disabled' : ''}>−</button><button data-act="lvl" data-ex="${id}" data-p="${k}" data-d="1" aria-label="Tyngre for ${esc(st.people[k].name)}"${i === 2 ? ' disabled' : ''}>+</button></span>` : '<span></span>'}</div>`; }).join('');
+let progCtx = null;
+function openProgram(id, who) {
+  const g = PROG[id]; if (!g) return;
+  who = who || (g.pair ? ['a', 'b'] : [st.me]); progCtx = { id, who };
+  const last = entries(who[0]).filter(e => e.prog === id).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+  const hint = last && last.feel && last.feel[who[0]] === 'lett' ? `<p class="how" style="border-left:3px solid var(--red);padding-left:12px">Sist var denne økta lett for ${esc(st.people[who[0]].name)}. Gå opp ett nivå på øvelsen som føltes enklest.</p>` : '';
+  openSheet(`${shd(g.n)}<p>${esc(g.focus)}. ${g.rounds} runder, omtrent ${g.min} minutter.</p>
+    <div class="field"><span class="lbl">Hvem trener?</span><div class="row">${[['a', [`a`]], ['b', ['b']], ['ab', ['a', 'b']]].map(([v, w]) => `<button class="chip" data-act="progWho" data-w="${w.join('')}" aria-pressed="${w.join('') === who.join('')}">${v === 'ab' ? 'Begge' : esc(st.people[v].name)}</button>`).join('')}</div></div>
+    ${hint}
+    ${g.warm.length ? `<p class="small muted"><b>Oppvarming, 40 sekunder hver:</b> ${g.warm.map(w => esc(EX[w].n)).join(', ')}.</p>` : ''}
+    <div>${g.items.map(x => `<div class="exrow"><button class="thumb" data-act="exercise" data-id="${x}" data-fig="${x}" aria-label="Vis ${esc(EX[x].n)}"></button><div><h3>${esc(EX[x].n)}</h3><p class="small muted">${esc(EX[x].m)}</p>${levelRows(x, who, true)}</div></div>`).join('')}</div>
+    <div class="sticky"><button class="btn" data-act="start">Start økta</button></div>`);
+}
+
+/* ---------- øktspiller ---------- */
+let actx = null;
+function beep(f = 880, d = .12) {
+  if (!st.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.start(t); o.stop(t + d + .02);
+  } catch (e) {}
+}
+let pl = null;
+function buildSteps(g) {
+  const s = [], add = (ex, o) => { if (EX[ex].side && typeof EX[ex].lv[0][1] === 'number') { s.push({ ex, ...o, side: 'venstre' }); s.push({ ex, ...o, side: 'høyre' }); } else s.push({ ex, ...o }); };
+  g.warm.forEach(ex => add(ex, { warm: true }));
+  for (let r = 1; r <= g.rounds; r++) g.items.forEach(ex => add(ex, { round: r }));
+  return s;
+}
+function startPlayer(id, who) {
+  const g = PROG[id]; closeSheet();
+  pl = { g, who, steps: buildSteps(g), i: 0, phase: 'ready', end: 0, left: 0, paused: false, t0: Date.now(), lastBeep: 0, timer: 0, wake: null };
+  $('#playerHost').innerHTML = `<div class="player" role="dialog" aria-modal="true" aria-label="${esc(g.n)}">
+    <div class="ph"><button class="icon-btn" data-act="pQuit" aria-label="Avslutt økta"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="pbar"><i id="pBar"></i></div><span class="num" id="pCount"></span></div>
+    <div id="pBody" style="display:contents"></div></div>`;
+  beep(660, .08);
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (pl) pl.wake = w; else w.release(); }).catch(() => {}); } catch (e) {}
+  setPhase('ready', 5);
+  pl.timer = setInterval(pTick, 200);
+}
+const stepSecs = s => { if (s.warm) return 40; const ds = pl.who.map(k => EX[s.ex].lv[lvl(k, s.ex)][1]); return typeof ds[0] === 'number' ? Math.max(...ds) : 0; };
+function setPhase(phase, secs) {
+  pl.phase = phase; pl.paused = false; pl.lastBeep = 0;
+  pl.end = secs ? Date.now() + secs * 1000 : 0;
+  pRender();
+}
+function pRender() {
+  const s = pl.steps[pl.i], x = EX[s.ex], body = $('#pBody'), root = $('.player'), rest = pl.phase !== 'work';
+  root.classList.toggle('rest', rest);
+  $('#pBar').style.width = (pl.i / pl.steps.length * 100) + '%';
+  $('#pCount').textContent = `${pl.i + 1} / ${pl.steps.length}`;
+  const where = s.warm ? 'Oppvarming' : `Runde ${s.round} av ${pl.g.rounds}`;
+  const timed = pl.end > 0, secs = stepSecs(s);
+  const eyebrow = pl.phase === 'ready' ? 'Gjør dere klare' : pl.phase === 'rest' ? `Pause · neste er ${where.toLowerCase()}` : where + (s.side ? ` · ${s.side} side` : '');
+  body.innerHTML = `<div class="pstage" id="pStage" data-fig="${s.ex}" data-anim="1"></div>
+    <div class="pinfo"><p class="eyebrow">${esc(eyebrow)}</p><h2>${rest ? 'Neste: ' : ''}${esc(x.n)}</h2>
+      <div class="plv">${s.warm ? `<p>${esc(x.lv[0][0])}. Rolig tempo i 40 sekunder.</p>` : levelRows(s.ex, pl.who, true)}</div>
+      ${rest ? '' : `<ul class="cues small">${x.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul>`}</div>
+    <div class="pf"><div class="ptime${timed ? '' : ' rep'}" id="pTime" aria-live="off">${timed ? '' : 'Ta den tida du trenger'}</div>
+      <div class="pbtns">${pl.phase === 'work'
+        ? (timed ? `<button class="btn ghost" data-act="pPause" id="pPause">Pause</button><button class="btn quiet" data-act="pNext">Hopp over</button>` : `<button class="btn" data-act="pNext">Ferdig</button>`)
+        : `<button class="btn quiet" data-act="pMore">+15 s</button><button class="btn" data-act="pGo">Start nå</button>`}</div></div>`;
+  mountAll(body); pTick();
+}
+function pTick() {
+  if (!pl || !pl.end || pl.paused) return;
+  const left = Math.max(0, Math.ceil((pl.end - Date.now()) / 1000)), el = $('#pTime');
+  if (el) el.textContent = left >= 60 ? `${Math.floor(left / 60)}:${pad(left % 60)}` : String(left);
+  if (left <= 3 && left > 0 && pl.lastBeep !== left) { pl.lastBeep = left; beep(pl.phase === 'work' ? 660 : 520, .09); }
+  if (left <= 0) pAdvance();
+}
+function pAdvance() {
+  if (pl.phase === 'work') {
+    beep(990, .25);
+    if (pl.i >= pl.steps.length - 1) return pDone();
+    const cur = pl.steps[pl.i], nx = pl.steps[pl.i + 1]; pl.i++;
+    setPhase('rest', cur.side === 'venstre' && nx.side === 'høyre' ? 5 : cur.warm ? 10 : pl.g.rest);
+  } else { beep(990, .25); setPhase('work', stepSecs(pl.steps[pl.i])); }
+}
+function pDone() {
+  clearInterval(pl.timer); pl.phase = 'done';
+  const min = Math.max(1, Math.round((Date.now() - pl.t0) / 60000));
+  pl.min = min; $('#pBar').style.width = '100%'; $('#pCount').textContent = '';
+  $('.player').classList.remove('rest');
+  $('#pBody').innerHTML = `<div class="pdone"><p class="eyebrow">${esc(pl.g.n)} · ${fmtMin(min)}</p><h2>Økta er i boks</h2>
+    ${pl.who.map(k => `<div class="field"><span class="lbl">Hvordan føltes det for ${esc(st.people[k].name)}?</span>${chips('feel' + k, [['lett', 'Lett'], ['passe', 'Passe'], ['hard', 'Hardt']], 'passe')}</div>`).join('')}
+    <p class="muted small">Var den lett, går du opp ett nivå på en eller to øvelser neste gang. Var den hard, står nivåene til du mestrer dem.</p>
+    <button class="btn" data-act="pSave">Lagre økta</button><button class="btn quiet" data-act="pDiscard">Ikke lagre</button></div>`;
+}
+function pClose() {
+  if (!pl) return; clearInterval(pl.timer);
+  try { if (pl.wake) pl.wake.release(); } catch (e) {}
+  pl = null; $('#playerHost').innerHTML = '';
+}
+
+/* ---------- handlinger ---------- */
+let toastT = 0;
+function toast(m) { const h = $('#toastHost'); h.innerHTML = `<div class="toast">${esc(m)}</div>`; clearTimeout(toastT); toastT = setTimeout(() => h.innerHTML = '', 3200); }
+const ACT = {
+  me(el) { st.me = el.dataset.p === 'b' ? 'b' : 'a'; LS.set('me', st.me); render(); },
+  settings: openSettings,
+  close: closeSheet,
+  scrim(el, e) { if (e.target === el) closeSheet(); },
+  chip(el) { const g = el.closest('[data-chips]'); if (g.dataset.multi) el.setAttribute('aria-pressed', el.getAttribute('aria-pressed') !== 'true'); else $$('.chip', g).forEach(b => b.setAttribute('aria-pressed', b === el)); },
+  log(el) { openLog({ type: el.dataset.type, date: el.dataset.date, title: el.dataset.title }); },
+  day(el) { openDay(el.dataset.date); },
+  program(el) { openProgram(el.dataset.id); },
+  progWho(el) { openProgram(progCtx.id, el.dataset.w.split('')); },
+  exercise(el) { if (pl) return; openExercise(el.dataset.id); },
+  lvl(el) {
+    const p = el.dataset.p, ex = el.dataset.ex, v = Math.min(2, Math.max(0, lvl(p, ex) + Number(el.dataset.d)));
+    st.people[p].levels[ex] = v; savePerson(p);
+    if (pl && pl.phase !== 'done') { const box = $('.plv'); if (box) box.innerHTML = levelRows(pl.steps[pl.i].ex, pl.who, true); }
+    else if (progCtx) { const sh = $('.sheet'), y = sh ? sh.scrollTop : 0; openProgram(progCtx.id, progCtx.who); const n = $('.sheet'); if (n) n.scrollTop = y; }
+  },
+  start() { startPlayer(progCtx.id, progCtx.who); },
+  pPause(el) { if (!pl.paused) { pl.left = pl.end - Date.now(); pl.paused = true; el.textContent = 'Fortsett'; } else { pl.end = Date.now() + pl.left; pl.paused = false; el.textContent = 'Pause'; } },
+  pNext() { pAdvance(); },
+  pGo() { pAdvance(); },
+  pMore() { pl.end += 15000; pl.lastBeep = 0; pTick(); },
+  pQuit() {
+    if (pl.phase === 'done') return pClose();
+    if ($('.pconfirm')) return;
+    const d = document.createElement('div'); d.className = 'pconfirm';
+    d.innerHTML = '<b>Avslutte økta nå?</b><span class="row fill"><button class="btn ghost sm" data-act="pStay">Fortsett økta</button><button class="btn sm" data-act="pLeave">Avslutt</button></span>';
+    $('.player').append(d);
+  },
+  pStay() { const d = $('.pconfirm'); if (d) d.remove(); },
+  pLeave() { pClose(); },
+  pSave() {
+    const feel = {}; pl.who.forEach(k => feel[k] = chipVal($('.pdone'), 'feel' + k) || 'passe');
+    addEntry({ type: pl.g.type, date: iso(new Date()), who: pl.who, min: pl.min, title: pl.g.n, prog: pl.g.id, feel });
+    pClose(); location.hash = 'uka'; render(); toast('Økta er lagret.');
+  },
+  pDiscard() { pClose(); },
+  del(el) { st.confirmDel = el.dataset.id; render(); },
+  delNo() { st.confirmDel = null; render(); },
+  delYes(el) { st.confirmDel = null; delEntry(el.dataset.id); toast('Økta er slettet.'); }
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el) return; const f = ACT[el.dataset.act]; if (f) f(el, e); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pl) closeSheet(); });
+window.addEventListener('hashchange', () => { closeSheet(); render(); $('#main').scrollTop = 0; });
+let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawTopo, 150); });
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawTopo);
+new MutationObserver(drawTopo).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+render(); drawTopo(); initSync();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawTopo);
+})();
+</script>
+</body>
+</html>
